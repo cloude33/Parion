@@ -1,0 +1,1 @@
+Giriş ekranı kaldırıldı; uygulama artık doğrudan açılıyor. Araç ekleme ekranı yenilendi, plakalar büyük harfe çevriliyor ve aynı plakayla tekrar araç eklenmesi engelleniyor. İsteğe bağlı PIN kilidi eklendi. Yeni sürüm bildirimi ve çeşitli arayüz düzeltmeleri yapıldı.

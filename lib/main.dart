@@ -10,8 +10,8 @@ import 'l10n/app_localizations.dart';
 import 'services/theme_service.dart';
 import 'services/language_service.dart';
 import 'services/auto_backup_service.dart';
-import 'services/guest_mode_service.dart';
 import 'services/onboarding_service.dart';
+import 'services/pin_lock_service.dart';
 import 'services/battery_optimization_service.dart';
 import 'services/data_service.dart';
 import 'services/user_service.dart';
@@ -24,9 +24,8 @@ import 'services/auth/social_login_service.dart';
 import 'services/auth/security_controller.dart';
 import 'services/auth/data_sync_service.dart';
 import 'models/security/security_models.dart';
-import 'screens/welcome_screen.dart';
-import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/pin_lock_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'core/design/app_theme.dart';
 import 'core/di/service_locator.dart';
@@ -162,7 +161,9 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
   ThemeMode _themeMode = ThemeMode.system;
   AuthState _authState = AuthState.unauthenticated();
   bool? _onboardingCompleted; // null = not yet checked
-  bool _isGuestMode = false;
+  bool _pinChecked = false;
+  bool _pinRequired = false;
+  bool _pinUnlocked = true;
 
   late final IAuthOrchestrator _authOrchestrator = _initAuthOrchestrator();
 
@@ -187,7 +188,7 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _loadTheme();
     _loadOnboardingStatus();
-    _loadGuestMode();
+    _loadPinStatus();
     _initFirebaseAuthListener();
     _authOrchestrator.authStateStream.listen((authState) {
       if (mounted) {
@@ -195,19 +196,6 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
         setState(() {
           _authState = authState;
         });
-
-        // Eğer uygulama kilitlenmişse (local auth gerekli hale gelmişse) giriş ekranına yönlendir
-        if (!authState.isAuthenticated && wasAuthenticated) {
-          if (FirebaseAuth.instance.currentUser != null) {
-            debugPrint('Session expired but Firebase user is active, keeping logged in');
-            return;
-          }
-          debugPrint('App locked or logged out - redirecting');
-          _navigatorKey.currentState?.pushNamedAndRemoveUntil(
-            '/login',
-            (route) => false,
-          );
-        }
 
         // Kullanıcı giriş yaptığında batarya optimizasyonu muafiyetini kontrol et
         if (authState.isAuthenticated && !wasAuthenticated) {
@@ -336,12 +324,20 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadGuestMode() async {
-    final isGuest = await GuestModeService().isGuestMode();
-    if (mounted) {
-      setState(() {
-        _isGuestMode = isGuest;
-      });
+  Future<void> _loadPinStatus() async {
+    final enabled = await PinLockService().isPinEnabled();
+    if (!mounted) return;
+    setState(() {
+      _pinRequired = enabled;
+      _pinChecked = true;
+      if (!enabled) _pinUnlocked = true;
+    });
+  }
+
+  Future<void> _checkPinOnResume() async {
+    final enabled = await PinLockService().isPinEnabled();
+    if (mounted && enabled) {
+      setState(() => _pinUnlocked = false);
     }
   }
 
@@ -365,6 +361,7 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         if (!kIsWeb) {
           _authOrchestrator.onAppForeground();
+          _checkPinOnResume();
         }
         // Uygulama ön plana geldiğinde otomatik yedekleme kontrolü yap
         _autoBackupService.checkAndPerformBackupIfNeeded();
@@ -424,7 +421,6 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
           supportedLocales: AppLocalizations.supportedLocales,
           navigatorKey: _navigatorKey,
           home: _getInitialScreen(),
-          routes: {'/login': (context) => const LoginScreen()},
         ),
       ),
     );
@@ -439,25 +435,23 @@ class _ParionAppState extends State<ParionApp> with WidgetsBindingObserver {
   }
 
   Widget _getInitialScreen() {
-    // Guest/Demo mode: allow access without login (required by Google Play)
-    if (_isGuestMode) {
-      return const HomeScreen();
+    // Uygulama açılışında doğrudan ana ekran gösterilir; login akışı devre dışı.
+    if (_onboardingCompleted == null || !_pinChecked) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
-    final isAuthed = _authState.isAuthenticated || FirebaseAuth.instance.currentUser != null;
-    if (isAuthed) {
-      // Onboarding durumu henüz yüklenmemişse yükleme göster
-      if (_onboardingCompleted == null) {
-        return const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        );
-      }
-      // Onboarding tamamlanmamışsa onboarding ekranını göster
-      if (!_onboardingCompleted!) {
-        return const OnboardingScreen();
-      }
-      return const HomeScreen();
+    // Onboarding tamamlanmamışsa onboarding ekranını göster
+    if (!_onboardingCompleted!) {
+      return const OnboardingScreen();
     }
-    return const WelcomeScreen();
+    // PIN kilidi açıksa verileri korumak için PIN ekranını göster
+    if (_pinRequired && !_pinUnlocked) {
+      return PinLockScreen(
+        onUnlocked: () => setState(() => _pinUnlocked = true),
+      );
+    }
+    return const HomeScreen();
   }
 
   @override

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2C6BED</color>
+    <!-- Ana ekran gradyan başlığıyla aynı renk: durum çubuğu şeridi bununla boyanır -->
+    <color name="parion_header">#0B3D2E</color>
 </resources>

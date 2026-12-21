@@ -12,6 +12,7 @@ Uygulamanın yeni sürümünü belirtmek için öncelikle sürüm numarasını a
 3. Buradaki numaraları mantıklı bir şekilde arttırın. Örneğin, basit bir güncelleme ise sondaki sayıyı ve `+` işaretinden sonraki yapı numarasını (build number) bir artırın:
    *(Örnek yeni sürüm: `version: 1.0.18+18`)*
 4. Dosyayı kaydedin.
+   > **Sürüm numarası uygulamada elle yazılmaz.** `Hakkında` ekranı ve `Ayarlar > Hakkında` satırı sürümü `pubspec.yaml`'den otomatik okur (`lib/services/app_version_service.dart`). Bu yüzden `1.0.0` gibi sabit bir değeri değiştirmeye gerek yoktur; yayınladığın sürüm otomatik görünür.
 
 ## Adım 2: Sürüm Notunu (Changelog) Hazırlamak
 
@@ -46,6 +47,8 @@ Derlediğiniz paketi ve yazdığınız sürüm notlarını otomatik olarak Play 
    ```bash
    bundle exec fastlane android upload
    ```
+> **Yayın kuralı:** Fastlane, yüklemeye başlamadan önce `pubspec.yaml` içindeki build numarasına karşılık gelen changelog dosyasının (`.../changelogs/<build>.txt`) var olup olmadığını kontrol eder. Dosya yoksa yayın durdurulur. Bu sayede sürüm numarası ile sürüm notu her zaman eşleşir.
+
 3. Komut çalıştıktan sonra, Fastlane sizin yerinize şunları yapacaktır:
    - Google Play Developer Console'a otomatik giriş yapar.
    - Yazdığınız `18.txt` dosyasındaki sürüm notlarını okur.

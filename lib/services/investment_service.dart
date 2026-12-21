@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import '../models/investment.dart';
+import 'exchange_rate_service.dart';
 
 class InvestmentService {
   static const String _boxName = 'investments';
@@ -45,7 +46,37 @@ class InvestmentService {
         return await _fetchStockPrice(investment.symbol);
       case InvestmentType.gold:
         return await _fetchGoldPrice();
+      case InvestmentType.silver:
+      case InvestmentType.platinum:
+      case InvestmentType.palladium:
+        final ticker = investment.type.metalTicker;
+        return ticker == null ? 0 : await _fetchMetalPriceTryPerGram(ticker);
     }
+  }
+
+  /// Değerli metalin gram başına TL fiyatını döndürür.
+  /// Kaynak: gold-api.com (ons başına USD) -> USD/TRY çevrimi -> gram dönüşümü.
+  Future<double> _fetchMetalPriceTryPerGram(String ticker) async {
+    try {
+      final response = await http
+          .get(Uri.parse('https://api.gold-api.com/price/$ticker'))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return 0;
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      final priceUsdPerOz = (data['price'] as num?)?.toDouble() ?? 0;
+      if (priceUsdPerOz <= 0) return 0;
+      final priceTryPerOz = await ExchangeRateService().convert(
+        amount: priceUsdPerOz,
+        from: 'USD',
+        to: 'TRY',
+      );
+      if (priceTryPerOz == null || priceTryPerOz <= 0) return 0;
+      const troyOzToGram = 31.1034768;
+      return priceTryPerOz / troyOzToGram;
+    } catch (e) {
+      debugPrint('InvestmentService: Metal price error ($ticker): $e');
+    }
+    return 0;
   }
 
   Future<double> _fetchCryptoPrice(String symbol) async {

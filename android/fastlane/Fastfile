@@ -3,6 +3,22 @@ default_platform(:android)
 platform :android do
   desc "Builds the AAB and uploads it to Google Play"
   lane :upload do
+    # Yayın kuralı: pubspec.yaml sürümüne ait changelog mutlaka bulunmalı.
+    # Sürüm uygulamada pubspec.yaml'den okunduğu için Hakkında/Ayarlar
+    # ekranlarında elle güncelleme gerekmez.
+    pubspec = File.read("../pubspec.yaml")
+    version_line = pubspec.lines.find { |line| line.start_with?("version:") }
+    UI.user_error!("pubspec.yaml içinde version satırı bulunamadı") if version_line.nil?
+
+    version = version_line.sub("version:", "").strip
+    build_number = version.split("+")[1]
+    UI.user_error!("Build number eksik: #{version}") if build_number.nil? || build_number.empty?
+
+    changelog = "metadata/android/tr-TR/changelogs/#{build_number}.txt"
+    UI.user_error!("Eksik changelog: #{changelog}") unless File.exist?(changelog)
+
+    UI.message("Yayınlanacak sürüm: #{version} (changelog: #{changelog})")
+
     # AAB is built in project root prior to upload
     # sh "flutter build appbundle --release"
 

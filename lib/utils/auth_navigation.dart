@@ -1,26 +1,25 @@
 import 'package:flutter/material.dart';
-import '../screens/welcome_screen.dart';
-import '../screens/login_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/security/biometric_setup_screen.dart';
 
 /// Navigation utilities for authentication flow
 class AuthNavigation {
-  /// Navigate to welcome screen (app entry point)
+  /// Uygulama giriş akışı kaldırıldığından welcome/login çağrıları
+  /// doğrudan ana sayfaya yönlendirir.
   static void toWelcome(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+      MaterialPageRoute(builder: (context) => const HomeScreen()),
       (route) => false,
     );
   }
 
-  /// Navigate to login screen
   static void toLogin(BuildContext context) {
-    Navigator.push(
+    Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (context) => const LoginScreen()),
+      MaterialPageRoute(builder: (context) => const HomeScreen()),
+      (route) => false,
     );
   }
 

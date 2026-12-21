@@ -8,4 +8,5 @@
         Değer: google-services.json -> oauth_client[client_type=3]
     -->
     <string name="default_web_client_id">195092382674-ca5q05m7idrstrqpfb5bc6e00thqiu20.apps.googleusercontent.com</string>
+    <string name="widget_description">Toplam bakiye ve bu ayın gelir/gider özeti</string>
 </resources>

@@ -230,9 +230,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Padding(
+      return Padding(
         padding: ResponsiveHelper.getResponsivePadding(context),
-        child: AppLoadingState(itemCount: 5, itemHeight: 80),
+        child: const AppLoadingState(itemCount: 5, itemHeight: 80),
       );
     }
 

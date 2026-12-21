@@ -61,6 +61,21 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     if (mounted) setState(() { _cryptoCoins = coins; _loadingCoins = false; });
   }
 
+  String _metalName(InvestmentType type) {
+    switch (type) {
+      case InvestmentType.gold:
+        return 'Altın';
+      case InvestmentType.silver:
+        return 'Gümüş';
+      case InvestmentType.platinum:
+        return 'Platin';
+      case InvestmentType.palladium:
+        return 'Paladyum';
+      default:
+        return '';
+    }
+  }
+
   void _showCoinPicker() {
     _loadCoins();
     showModalBottomSheet(
@@ -175,6 +190,9 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                 DropdownMenuItem(value: InvestmentType.crypto, child: Text('Kripto Para')),
                 DropdownMenuItem(value: InvestmentType.stock, child: Text('Hisse Senedi')),
                 DropdownMenuItem(value: InvestmentType.gold, child: Text('Altın')),
+                DropdownMenuItem(value: InvestmentType.silver, child: Text('Gümüş')),
+                DropdownMenuItem(value: InvestmentType.platinum, child: Text('Platin')),
+                DropdownMenuItem(value: InvestmentType.palladium, child: Text('Paladyum')),
                 DropdownMenuItem(value: InvestmentType.fund, child: Text('Fon')),
                 DropdownMenuItem(value: InvestmentType.etf, child: Text('ETF')),
               ],
@@ -187,7 +205,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
               controller: _symbolCtrl,
               decoration: InputDecoration(
                 labelText: 'Sembol',
-                hintText: _type == InvestmentType.crypto ? 'BTC' : _type == InvestmentType.stock ? 'THYAO' : _type == InvestmentType.gold ? 'GRAM' : 'örn. AFA',
+                hintText: _type == InvestmentType.crypto ? 'BTC' : _type == InvestmentType.stock ? 'THYAO' : _type.isMetal ? 'GRAM' : 'örn. AFA',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 suffixIcon: _type == InvestmentType.crypto
                     ? IconButton(icon: const Icon(Icons.search), onPressed: _showCoinPicker)
@@ -200,7 +218,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
               controller: _nameCtrl,
               decoration: InputDecoration(
                 labelText: 'Ad',
-                hintText: _type == InvestmentType.crypto ? 'Bitcoin' : _type == InvestmentType.stock ? 'Türk Hava Yolları' : 'Gram Altın',
+                hintText: _type == InvestmentType.crypto ? 'Bitcoin' : _type == InvestmentType.stock ? 'Türk Hava Yolları' : _type.isMetal ? 'Gram ${_metalName(_type)}' : 'örn. AFA',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,

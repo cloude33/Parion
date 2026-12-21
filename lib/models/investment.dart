@@ -1,4 +1,21 @@
-enum InvestmentType { stock, crypto, gold, fund, etf }
+enum InvestmentType { stock, crypto, gold, silver, platinum, palladium, fund, etf }
+
+extension InvestmentTypeX on InvestmentType {
+  bool get isMetal =>
+      this == InvestmentType.gold ||
+      this == InvestmentType.silver ||
+      this == InvestmentType.platinum ||
+      this == InvestmentType.palladium;
+
+  /// Ons başına USD fiyatı için ticker (gold-api.com).
+  String? get metalTicker => switch (this) {
+        InvestmentType.gold => 'XAU',
+        InvestmentType.silver => 'XAG',
+        InvestmentType.platinum => 'XPT',
+        InvestmentType.palladium => 'XPD',
+        _ => null,
+      };
+}
 
 enum InvestmentCurrency { try_, usd, eur, gold }
 
@@ -51,7 +68,10 @@ class Investment {
   factory Investment.fromJson(Map<String, dynamic> json) {
     return Investment(
       id: json['id'],
-      type: InvestmentType.values.firstWhere((e) => e.name == json['type']),
+      type: InvestmentType.values.firstWhere(
+        (e) => e.name == json['type'],
+        orElse: () => InvestmentType.gold,
+      ),
       symbol: json['symbol'],
       name: json['name'],
       quantity: (json['quantity'] as num).toDouble(),

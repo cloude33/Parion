@@ -191,6 +191,9 @@ class _InvestmentListScreenState extends State<InvestmentListScreen> {
       case InvestmentType.crypto: return Colors.orange;
       case InvestmentType.stock: return Colors.blue;
       case InvestmentType.gold: return Colors.amber;
+      case InvestmentType.silver: return const Color(0xFF9E9E9E);
+      case InvestmentType.platinum: return const Color(0xFF607D8B);
+      case InvestmentType.palladium: return const Color(0xFF455A64);
       case InvestmentType.fund: return Colors.purple;
       case InvestmentType.etf: return Colors.teal;
     }
@@ -201,6 +204,9 @@ class _InvestmentListScreenState extends State<InvestmentListScreen> {
       case InvestmentType.crypto: return '₿';
       case InvestmentType.stock: return '📈';
       case InvestmentType.gold: return '🥇';
+      case InvestmentType.silver: return '🥈';
+      case InvestmentType.platinum: return '💠';
+      case InvestmentType.palladium: return '🧪';
       case InvestmentType.fund: return '🏦';
       case InvestmentType.etf: return '📊';
     }

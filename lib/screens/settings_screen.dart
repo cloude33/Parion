@@ -2,8 +2,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:image_picker/image_picker.dart';
-import 'dart:convert';
 
 import '../models/user.dart';
 import '../services/data_service.dart';
@@ -12,11 +10,9 @@ import '../services/notification_service.dart';
 import '../services/auth_service.dart';
 import '../services/auth/biometric_auth_service.dart';
 import '../services/app_lock_service.dart';
+import '../services/pin_lock_service.dart';
+import '../services/app_version_service.dart';
 import '../services/language_service.dart';
-import '../services/user_service.dart';
-import '../services/auth/interfaces/data_sync_interface.dart';
-import '../core/di/service_locator.dart';
-import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 
 import '../l10n/app_localizations.dart';
 import 'currency_settings_screen.dart';
@@ -29,8 +25,9 @@ import 'help_screen.dart';
 import 'about_screen.dart';
 import 'manage_wallets_screen.dart';
 import 'manage_loans_screen.dart';
+import 'vehicles_screen.dart';
+import 'warranties_screen.dart';
 import 'notification_settings_screen.dart';
-import 'change_password_screen.dart';
 import 'cloud_backup_screen.dart';
 import 'backup_and_export_screen.dart';
 import 'family/family_groups_screen.dart';
@@ -53,19 +50,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
   User? _currentUser;
   bool _loading = true;
   ThemeMode _currentThemeMode = ThemeMode.system;
-  bool _isEditingProfile = false;
-  bool _isEditingEmail = false;
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
   bool _isBiometricAvailable = false;
   String? _authMethod;
+  bool _pinEnabled = false;
+  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
-    _loadUser();
+    _loadSettings();
     _checkBiometricAvailability();
     _loadAuthMethod();
+    _loadPinStatus();
+  }
+
+  Future<void> _loadPinStatus() async {
+    final enabled = await PinLockService().isPinEnabled();
+    if (mounted) setState(() => _pinEnabled = enabled);
+  }
+
+  Future<void> _togglePin(bool value) async {
+    if (!value) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('PIN kilidini kaldır'),
+          content: const Text(
+            'PIN kilidi kaldırılırsa uygulama herkes tarafından açılabilir. Devam edilsin mi?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Kaldır'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await PinLockService().disablePin();
+      if (mounted) setState(() => _pinEnabled = false);
+      return;
+    }
+
+    final pinController = TextEditingController();
+    final confirmController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('PIN kodu belirle'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Uygulamayı açarken sorulacak 4 haneli PIN kodunuzu girin.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF8E8E93)),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: pinController,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                decoration: const InputDecoration(
+                  labelText: 'PIN kodu',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) => (v == null || v.trim().length != 4)
+                    ? '4 haneli PIN girin'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: confirmController,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                decoration: const InputDecoration(
+                  labelText: 'PIN kodu (tekrar)',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().length != 4) {
+                    return '4 haneli PIN girin';
+                  }
+                  if (v.trim() != pinController.text.trim()) {
+                    return 'PIN kodları eşleşmiyor';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, true);
+              }
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await PinLockService().setPin(pinController.text.trim());
+    pinController.dispose();
+    confirmController.dispose();
+    if (mounted) {
+      setState(() => _pinEnabled = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PIN kilidi etkinleştirildi')),
+      );
+    }
   }
 
   Future<void> _loadAuthMethod() async {
@@ -86,128 +197,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Avatar kaynağını akıllıca belirler:
-  /// - URL ise (Google/sosyal giriş) → NetworkImage
-  /// - Base64 ise (yerel fotoğraf) → MemoryImage
-  /// - null ise → null (baş harf gösterilir)
-  ImageProvider? _buildAvatarImage() {
-    final avatar = _currentUser?.avatar;
-    if (avatar == null || avatar.isEmpty) return null;
-
-    // URL kontrolü
-    if (avatar.startsWith('http://') || avatar.startsWith('https://')) {
-      return NetworkImage(avatar);
-    }
-
-    // Base64 verisi
-    try {
-      return MemoryImage(base64Decode(avatar));
-    } catch (e) {
-      debugPrint('Avatar decode hatası: $e');
-      return null;
-    }
-  }
-
-  Future<void> _loadUser() async {
+  Future<void> _loadSettings() async {
     final themeMode = await _themeService.getThemeMode();
-
-    // Tüm kaynaklardan paralel oku
     final user = await _dataService.getCurrentUser();
-
-    final userService = UserService();
-    await userService.init();
-    final userProfile = await userService.getUserProfile();
-
-    // Firebase Auth - Google/sosyal girişlerde en yetkili kaynak
-    final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
-
-    // Firebase'den gelen bilgileri yerel depoya kaydet (güncel tut)
-    if (fbUser != null) {
-      final fbName = fbUser.displayName ?? '';
-      final fbEmail = fbUser.email ?? '';
-      final fbPhoto = fbUser.photoURL;
-
-      if (fbName.isNotEmpty || fbEmail.isNotEmpty) {
-        try {
-          final updatedUser = User(
-            id: fbUser.uid,
-            name: fbName.isNotEmpty ? fbName : (user?.name ?? 'Kullanıcı'),
-            email: fbEmail.isNotEmpty ? fbEmail : (user?.email ?? ''),
-            avatar: fbPhoto ?? user?.avatar,
-            currencyCode: user?.currencyCode ?? 'TRY',
-            currencySymbol: user?.currencySymbol ?? '₺',
-          );
-          await _dataService.saveUser(updatedUser);
-
-          await userService.saveUserProfile(UserProfile(
-            id: fbUser.uid,
-            name: updatedUser.name,
-            email: updatedUser.email ?? '',
-            photoUrl: fbPhoto,
-            createdAt: DateTime.now(),
-            authMethod: 'google',
-          ));
-        } catch (e) {
-          debugPrint('Settings: Firebase veri güncelleme hatası: $e');
-        }
-      }
+    final version = await AppVersionService.display;
+    if (mounted) {
+      setState(() {
+        _currentThemeMode = themeMode;
+        _currentUser = user;
+        _appVersion = version;
+        _loading = false;
+      });
     }
-
-    setState(() {
-      _currentThemeMode = themeMode;
-      _loading = false;
-
-      String displayName = '';
-      String displayEmail = '';
-      String? displayAvatar;
-      String userId = '';
-
-      // 1. Önce Firebase (en güncel, sosyal girişlerde kesin doğru)
-      if (fbUser != null) {
-        userId = fbUser.uid;
-        displayName = fbUser.displayName ?? '';
-        displayEmail = fbUser.email ?? '';
-        displayAvatar = fbUser.photoURL;
-      }
-
-      // 2. Yerel veriyle eksikleri doldur
-      if (userId.isEmpty && user != null) userId = user.id;
-      if ((displayName.isEmpty || displayName == 'Kullanıcı') && user != null && user.name.isNotEmpty) {
-        displayName = user.name;
-      }
-      if (displayEmail.isEmpty && user != null && (user.email?.isNotEmpty == true)) {
-        displayEmail = user.email!;
-      }
-      if (displayAvatar == null && user?.avatar != null) {
-        displayAvatar = user!.avatar;
-      }
-
-      // 3. UserProfile ile kalan boşlukları doldur
-      if ((displayName.isEmpty || displayName == 'Kullanıcı') && userProfile != null && userProfile.name.isNotEmpty) {
-        displayName = userProfile.name;
-      }
-      if (displayEmail.isEmpty && userProfile != null && userProfile.email.isNotEmpty) {
-        displayEmail = userProfile.email;
-      }
-      if (displayAvatar == null && userProfile?.photoUrl != null) {
-        displayAvatar = userProfile!.photoUrl;
-      }
-
-      if (userId.isNotEmpty || displayName.isNotEmpty || displayEmail.isNotEmpty) {
-        _currentUser = User(
-          id: userId,
-          name: displayName.isNotEmpty ? displayName : 'Kullanıcı',
-          email: displayEmail,
-          avatar: displayAvatar,
-          currencyCode: user?.currencyCode ?? 'TRY',
-          currencySymbol: user?.currencySymbol ?? '₺',
-        );
-        _nameController.text = _currentUser!.name;
-        _emailController.text = _currentUser!.email ?? '';
-      } else {
-        _currentUser = null;
-      }
-    });
   }
 
   @override
@@ -261,109 +262,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: ResponsiveHelper.getResponsivePadding(context),
       children: [
-        Center(
-          child: GestureDetector(
-            onTap: _changeProfilePicture,
-            child: Stack(
-              children: [
-                CircleAvatar(
-                  radius: 50,
-                  backgroundColor: const Color(0xFF00BFA5),
-                  backgroundImage: _buildAvatarImage(),
-                  child: _currentUser?.avatar == null
-                      ? Text(
-                          _currentUser?.name[0].toUpperCase() ?? 'U',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 40,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        )
-                      : null,
-                ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00BFA5),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.camera_alt,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Center(
-          child: TextButton(
-            onPressed: _changeProfilePicture,
-            child: Text(
-              AppLocalizations.of(
-                context,
-              )!.profile, // Profil Resmini Değiştir yerine Profil kullanalım veya arb ekleyip
-              style: const TextStyle(
-                color: Color(0xFF00BFA5),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        _buildSection(AppLocalizations.of(context)!.accountSection, [
-          _buildEditableSettingItem(
-            icon: Icons.person_outline,
-            title: AppLocalizations.of(context)!.profile,
-            subtitle:
-                _currentUser?.name ?? AppLocalizations.of(context)!.userDefault,
-            isEditing: _isEditingProfile,
-            controller: _nameController,
-            onSave: _saveProfile,
-            onCancel: _cancelProfileEdit,
-            onEdit: _startProfileEdit,
-          ),
-          _buildEditableSettingItem(
-            icon: Icons.email_outlined,
-            title: AppLocalizations.of(context)!.email,
-            subtitle:
-                _currentUser?.email ??
-                AppLocalizations.of(context)!.notSpecified,
-            isEditing: _isEditingEmail,
-            controller: _emailController,
-            onSave: _saveEmail,
-            onCancel: _cancelEmailEdit,
-            onEdit: _startEmailEdit,
-          ),
-          if (_authMethod == null)
-            _buildSettingItem(
-              icon: Icons.lock_outline,
-              title: AppLocalizations.of(context)!.changePassword,
-              subtitle: AppLocalizations.of(context)!.updatePasswordDesc,
-              trailing: const Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: Color(0xFF8E8E93),
-              ),
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ChangePasswordScreen(),
-                  ),
-                );
-              },
-            ),
-        ]),
-        const SizedBox(height: 20),
         _buildSection(AppLocalizations.of(context)!.generalSection, [
+          _buildSettingItem(
+            icon: Icons.pin,
+            title: 'PIN Kilidi',
+            subtitle: _pinEnabled
+                ? 'Uygulama PIN ile korunuyor'
+                : 'Bilgilerinizi PIN ile koruyun',
+            iconColor: const Color(0xFF00BFA5),
+            trailing: Switch(
+              value: _pinEnabled,
+              onChanged: _togglePin,
+              activeThumbColor: const Color(0xFF00BFA5),
+            ),
+            onTap: () => _togglePin(!_pinEnabled),
+          ),
           _buildSettingItem(
             icon: Icons.account_balance_wallet,
             title: AppLocalizations.of(context)!.myWallets,
@@ -420,7 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   builder: (context) => const BillTemplatesScreen(),
                 ),
               );
-              _loadUser();
+              _loadSettings();
             },
           ),
           _buildSettingItem(
@@ -476,7 +389,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   builder: (context) => const ManageLoansScreen(),
                 ),
               );
-              _loadUser();
+              _loadSettings();
+            },
+          ),
+          _buildSettingItem(
+            icon: Icons.directions_car_outlined,
+            title: 'Araçlarım',
+            subtitle: 'Yakıt, bakım ve kilometre takibi',
+            iconColor: Colors.blueGrey,
+            trailing: const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: Color(0xFF8E8E93),
+            ),
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const VehiclesScreen()),
+              );
+            },
+          ),
+          _buildSettingItem(
+            icon: Icons.verified_user_outlined,
+            title: 'Garantilerim',
+            subtitle: 'Garanti bitiş takibi ve hatırlatma',
+            iconColor: Colors.green,
+            trailing: const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: Color(0xFF8E8E93),
+            ),
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (context) => const WarrantiesScreen()),
+              );
             },
           ),
           _buildSettingItem(
@@ -517,7 +465,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               );
               if (result == true) {
-                _loadUser();
+                _loadSettings();
               }
             },
           ),
@@ -648,7 +596,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _buildSettingItem(
             icon: Icons.info_outline,
             title: AppLocalizations.of(context)!.about,
-            subtitle: '${AppLocalizations.of(context)!.version} 1.0.0',
+            subtitle: '${AppLocalizations.of(context)!.version} $_appVersion',
             iconColor: Colors.blueGrey,
             trailing: const Icon(
               Icons.arrow_forward_ios,
@@ -659,23 +607,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const AboutScreen()),
-              );
-            },
-          ),
-        ]),
-        const SizedBox(height: 20),
-        _buildSection(AppLocalizations.of(context)!.accountSection, [
-          _buildSettingItem(
-            icon: Icons.logout,
-            title: AppLocalizations.of(context)!.logout,
-            subtitle: AppLocalizations.of(context)!.logoutDesc,
-            titleColor: const Color(0xFFFF3B30),
-            onTap: () async {
-              await Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const UserSelectionScreen(),
-                ),
               );
             },
           ),
@@ -773,259 +704,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildEditableSettingItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool isEditing,
-    required TextEditingController controller,
-    required VoidCallback onSave,
-    required VoidCallback onCancel,
-    required VoidCallback onEdit,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      children: [
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 8,
-          ),
-          leading: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: const Color(0xFF5E5CE6), size: 24),
-          ),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).textTheme.bodyLarge?.color,
-            ),
-          ),
-          subtitle: isEditing
-              ? null
-              : Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF8E8E93),
-                  ),
-                ),
-          trailing: isEditing
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.edit, color: Color(0xFF5E5CE6)),
-                  onPressed: onEdit,
-                ),
-          onTap: isEditing ? null : onEdit,
-        ),
-        if (isEditing)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF8F8F8),
-              border: Border(
-                top: BorderSide(
-                  color: isDark
-                      ? const Color(0xFF3A3A3C)
-                      : Colors.grey.shade200,
-                ),
-              ),
-            ),
-            child: Column(
-              children: [
-                TextField(
-                  controller: controller,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 16,
-                    ),
-                  ),
-                  autofocus: true,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: onCancel,
-                      child: Text(AppLocalizations.of(context)!.cancel),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: onSave,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5E5CE6),
-                        foregroundColor: Colors.white,
-                      ),
-                      child: Text(AppLocalizations.of(context)!.save),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  void _startProfileEdit() {
-    setState(() {
-      _isEditingProfile = true;
-    });
-  }
-
-  void _cancelProfileEdit() {
-    setState(() {
-      _isEditingProfile = false;
-      if (_currentUser != null) {
-        _nameController.text = _currentUser!.name;
-      }
-    });
-  }
-
-  Future<void> _saveProfile() async {
-    if (_nameController.text.isNotEmpty && _currentUser != null) {
-      final updatedUser = User(
-        id: _currentUser!.id,
-        name: _nameController.text,
-        email: _currentUser!.email,
-        avatar: _currentUser!.avatar,
-        currencyCode: _currentUser!.currencyCode,
-        currencySymbol: _currentUser!.currencySymbol,
-      );
-      await _dataService.updateUser(updatedUser);
-
-      // Keep UserService in sync for LoginScreen name display
-      try {
-        final userService = UserService();
-        await userService.init();
-        await userService.updateUserProfile(
-          name: updatedUser.name,
-          email: updatedUser.email,
-        );
-      } catch (e) {
-        debugPrint('Error updating UserService: $e');
-      }
-
-      // Sync with Firebase if online
-      try {
-        await getIt<DataSyncInterface>().syncUserProfile(updatedUser);
-      } catch (e) {
-        debugPrint('Error syncing profile to Firebase: $e');
-      }
-
-      setState(() {
-        _currentUser = updatedUser;
-        _isEditingProfile = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.profileUpdated)),
-        );
-      }
-    }
-  }
-
-  void _startEmailEdit() {
-    setState(() {
-      _isEditingEmail = true;
-    });
-  }
-
-  void _cancelEmailEdit() {
-    setState(() {
-      _isEditingEmail = false;
-      if (_currentUser != null) {
-        _emailController.text = _currentUser!.email ?? '';
-      }
-    });
-  }
-
-  Future<void> _saveEmail() async {
-    if (_currentUser != null) {
-      final updatedUser = User(
-        id: _currentUser!.id,
-        name: _currentUser!.name,
-        email: _emailController.text,
-        avatar: _currentUser!.avatar,
-        currencyCode: _currentUser!.currencyCode,
-        currencySymbol: _currentUser!.currencySymbol,
-      );
-      await _dataService.updateUser(updatedUser);
-      setState(() {
-        _currentUser = updatedUser;
-        _isEditingEmail = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.emailUpdated)),
-        );
-      }
-    }
-  }
-
-  Future<void> _changeProfilePicture() async {
-    final ImagePicker picker = ImagePicker();
-    try {
-      final XFile? image = await picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 85,
-      );
-
-      if (image != null && _currentUser != null) {
-        final bytes = await image.readAsBytes();
-        final base64Image = base64Encode(bytes);
-
-        final updatedUser = User(
-          id: _currentUser!.id,
-          name: _currentUser!.name,
-          email: _currentUser!.email,
-          avatar: base64Image,
-          currencyCode: _currentUser!.currencyCode,
-          currencySymbol: _currentUser!.currencySymbol,
-        );
-
-        await _dataService.updateUser(updatedUser);
-        setState(() {
-          _currentUser = updatedUser;
-        });
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.profilePictureChanged,
-              ),
-              backgroundColor: const Color(0xFF00BFA5),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.failedToPickImage),
-          ),
-        );
-      }
-    }
-  }
-
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
     super.dispose();
   }
 

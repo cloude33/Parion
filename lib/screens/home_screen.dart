@@ -15,12 +15,12 @@ import '../models/category.dart';
 import '../models/loan.dart';
 import '../services/exchange_rate_service.dart';
 import '../services/truncgil_service.dart';
-import '../services/guest_mode_service.dart';
 import '../services/data_service.dart';
+import '../services/update_check_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../utils/currency_helper.dart';
 import '../utils/responsive_helper.dart';
-import 'welcome_screen.dart';
 import '../utils/app_icons.dart';
 import '../core/design/app_colors.dart';
 import 'notification_history_screen.dart';
@@ -78,7 +78,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Map<String, CreditCard> _creditCards = {};
   List<Loan> _loans = [];
   bool _loading = true;
-  bool _isGuestMode = false;
   bool _showFabMenu = false;
   Timer? _fabMenuTimer;
   int _unreadNotificationCount = 0;
@@ -110,18 +109,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     WidgetsBinding.instance.addObserver(this);
     _loadData();
-    _loadGuestMode();
+    HomeWidgetService().update();
     _fetchExchangeRates();
     _fetchMarketData();
+    _checkForUpdate();
   }
 
-  Future<void> _loadGuestMode() async {
-    final isGuest = await GuestModeService().isGuestMode();
-    if (mounted) {
-      setState(() {
-        _isGuestMode = isGuest;
-      });
-    }
+  Future<void> _checkForUpdate() async {
+    final info = await UpdateCheckService().checkForUpdate();
+    if (info == null || !mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Yeni sürüm kullanılabilir'),
+        content: Text(
+          'Parion ${info.latestVersion} sürümü yayınlandı. '
+          'Şu anki sürümünüz: ${info.currentVersion}.\n\n'
+          'Güncellemek için Google Play Store açılacak.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Sonra'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await UpdateCheckService().openPlayStore();
+            },
+            child: const Text('Güncelle'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -137,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       _loadData();
+      HomeWidgetService().update();
     }
   }
 
@@ -331,8 +352,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           value: _statusBarStyle,
           child: Scaffold(
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            body: SafeArea(
-              child: Stack(
+            body: Stack(
                 children: [
                   IndexedStack(
                     index: _selectedIndex,
@@ -365,7 +385,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                 ],
               ),
-            ),
             bottomNavigationBar: AppBottomNavBar(
               currentIndex: _selectedIndex,
               onTap: (index) => setState(() {
@@ -426,15 +445,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ],
       ),
-      padding: EdgeInsets.fromLTRB(hp, topInset + 10, hp, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeaderTopRow(),
-          const SizedBox(height: 14),
-          Center(child: _buildHomeToggle()),
-          ...children,
-        ],
+      padding: EdgeInsets.only(top: topInset + 10, bottom: 14),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: hp),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeaderTopRow(),
+            const SizedBox(height: 14),
+            Center(child: _buildHomeToggle()),
+            ...children,
+          ],
+        ),
       ),
     );
   }
@@ -501,21 +523,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
         ),
-        if (_isGuestMode)
-          _buildHeaderActionButton(
-            icon: Icons.logout,
-            iconColor: Colors.redAccent,
-            tooltip: 'Demo modundan çık',
-            onPressed: () async {
-              await GuestModeService().disableGuestMode();
-              if (mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-                  (route) => false,
-                );
-              }
-            },
-          ),
         _buildHeaderActionButton(
           icon: AppIcons.notification,
           tooltip: localizations.notifications,
@@ -702,8 +709,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       color: const Color(0xFF00BFA5),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: ResponsiveHelper.getResponsiveHorizontalPadding(context)
-            .copyWith(bottom: MediaQuery.paddingOf(context).bottom + 8),
+        // Yatay padding yalnızca içerikte kullanılır; yeşil başlık kenarlara
+        // tam ulaşsın diye scroll view'in kendisinde yatay boşluk yok.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -727,17 +735,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            _buildPriceBar(),
-            const SizedBox(height: 8),
-            if (_kmhAlerts.isNotEmpty) ...[
-              _buildKmhAlertsSection(),
-              const SizedBox(height: 8),
-            ],
-            _buildAllTransactions(),
-            const SizedBox(height: 8),
-            _buildGoalsSection(),
-            const SizedBox(height: 8),
+            Padding(
+              padding: ResponsiveHelper.getResponsiveHorizontalPadding(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 12),
+                  _buildPriceBar(),
+                  const SizedBox(height: 8),
+                  if (_kmhAlerts.isNotEmpty) ...[
+                    _buildKmhAlertsSection(),
+                    const SizedBox(height: 8),
+                  ],
+                  _buildAllTransactions(),
+                  const SizedBox(height: 8),
+                  _buildGoalsSection(),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -1735,9 +1751,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
-                color: netBalance >= 0
-                    ? const Color(0xFF2E7D32) // Dark Green
-                    : const Color(0xFFC62828), // Dark Red
+                gradient: LinearGradient(
+                  colors: netBalance >= 0
+                      ? const [Color(0xFF2E7D32), Color(0xFF43A047)]
+                      : const [Color(0xFFC62828), Color(0xFFE53935)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
               ),
               child: Row(
                 children: [
@@ -1830,7 +1850,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               padding: ResponsiveHelper.getResponsivePadding(context),
               decoration: const BoxDecoration(
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                color: Color(0xFFC62828), // Dark Red
+                gradient: LinearGradient(
+                  colors: [Color(0xFFC62828), Color(0xFFE53935)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
               ),
               child: Row(
                 children: [

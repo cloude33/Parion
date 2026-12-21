@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/app_version_service.dart';
+
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
@@ -88,7 +90,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Version
+                  // Version — pubspec.yaml'den okunur, yayınlarda otomatik güncellenir
                   Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -101,13 +103,19 @@ class AboutScreen extends StatelessWidget {
                             : Colors.black.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
-                        'Versiyon 1.0.0',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF8E8E93),
-                        ),
+                      child: FutureBuilder<String>(
+                        future: AppVersionService.display,
+                        builder: (context, snapshot) {
+                          final version = snapshot.data ?? '...';
+                          return Text(
+                            'Versiyon $version',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF8E8E93),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),

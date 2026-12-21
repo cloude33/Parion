@@ -133,6 +133,9 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
       case InvestmentType.crypto: return 'Kripto Para';
       case InvestmentType.stock: return 'Hisse Senedi';
       case InvestmentType.gold: return 'Altın';
+      case InvestmentType.silver: return 'Gümüş';
+      case InvestmentType.platinum: return 'Platin';
+      case InvestmentType.palladium: return 'Paladyum';
       case InvestmentType.fund: return 'Fon';
       case InvestmentType.etf: return 'ETF';
     }

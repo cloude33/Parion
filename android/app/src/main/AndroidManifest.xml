@@ -49,6 +49,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Parion ana ekran widget'ı -->
+        <receiver
+            android:name=".ParionWidgetProvider"
+            android:exported="false"
+            android:label="Parion Özet">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_parion_info" />
+        </receiver>
         
         <!-- UCrop Activity for image cropping -->
         <activity
