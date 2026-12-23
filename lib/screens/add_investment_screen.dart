@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../models/goal.dart';
 import '../models/investment.dart';
+import '../services/data_service.dart';
 import '../services/investment_service.dart';
 
 class AddInvestmentScreen extends StatefulWidget {
@@ -23,8 +25,12 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
 
   InvestmentType _type = InvestmentType.crypto;
   InvestmentCurrency _currency = InvestmentCurrency.try_;
+  InvestmentUnit _unit = InvestmentUnit.adet;
+  String? _goalId;
+  List<Goal> _goals = [];
   DateTime _buyDate = DateTime.now();
   bool _loading = false;
+  bool _fetchingPrice = false;
   List<Map<String, String>> _cryptoCoins = [];
   bool _loadingCoins = false;
 
@@ -41,6 +47,20 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       _notesCtrl.text = e.notes ?? '';
       _currency = e.currency;
       _buyDate = e.buyDate;
+      _unit = e.unit;
+      _goalId = e.goalId;
+    } else if (_type.isMetal) {
+      _unit = InvestmentUnit.gram;
+    }
+    _loadGoals();
+  }
+
+  Future<void> _loadGoals() async {
+    try {
+      final goals = await DataService().getGoals();
+      if (mounted) setState(() => _goals = goals);
+    } catch (e) {
+      debugPrint('AddInvestment: hedefler yüklenemedi: $e');
     }
   }
 
@@ -61,6 +81,65 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     if (mounted) setState(() { _cryptoCoins = coins; _loadingCoins = false; });
   }
 
+  /// Metal türünde sembol/ad kullanıcıdan istenmez; tür ve birimden türetilir.
+  String get _derivedSymbol => switch (_type) {
+        InvestmentType.gold => _unit.name.toUpperCase(),
+        InvestmentType.silver => 'GUMUS',
+        InvestmentType.platinum => 'PLATIN',
+        InvestmentType.palladium => 'PALADYUM',
+        _ => '',
+      };
+
+  String get _derivedName => switch (_type) {
+        InvestmentType.gold => _unit == InvestmentUnit.bilezik22
+            ? '22 Ayar Bilezik'
+            : '${_unit.labelTr} Altın',
+        _ => _metalName(_type),
+      };
+
+  /// Girilen tür/sembol için güncel fiyatı çekip Alış Fiyatı alanına yazar.
+  /// Kullanıcı değeri daha sonra elle değiştirebilir.
+  Future<void> _fetchCurrentPrice({bool silent = false}) async {
+    final symbol = _type.isMetal ? _derivedSymbol : _symbolCtrl.text.trim();
+    if (symbol.isEmpty) {
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Önce sembol girin')),
+        );
+      }
+      return;
+    }
+    setState(() => _fetchingPrice = true);
+    final probe = Investment(
+      id: 'temp',
+      type: _type,
+      symbol: symbol,
+      name: _type.isMetal ? _derivedName : _nameCtrl.text.trim(),
+      quantity: 1,
+      buyPrice: 0,
+      unit: _unit,
+    );
+    final price = await _service.fetchPrice(probe);
+    if (!mounted) return;
+    setState(() {
+      _fetchingPrice = false;
+      if (price > 0) _priceCtrl.text = price.toStringAsFixed(2);
+    });
+    if (price <= 0 && mounted && !silent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Güncel fiyat alınamadı')),
+      );
+    }
+  }
+
+  /// Tür/birim değişince (yalnızca yeni yatırımda) fiyatı sessizce tazeler.
+  /// Fiyatlar TL cinsinden geldiği için TL dışı para biriminde dokunulmaz.
+  Future<void> _autoFetchPrice() async {
+    if (widget.existing != null) return;
+    if (_currency != InvestmentCurrency.try_) return;
+    await _fetchCurrentPrice(silent: true);
+  }
+
   String _metalName(InvestmentType type) {
     switch (type) {
       case InvestmentType.gold:
@@ -76,8 +155,11 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     }
   }
 
-  void _showCoinPicker() {
-    _loadCoins();
+  Future<void> _showCoinPicker() async {
+    // Liste hazır olmadan çekmeceyi açmıyoruz; aksi halde çekmece içindeki
+    // yükleme göstergesi, liste gelince yenilenemediği için takılı kalıyordu.
+    await _loadCoins();
+    if (!mounted) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -121,12 +203,22 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                   itemBuilder: (_, i) {
                                     final coin = filtered[i];
                                     return ListTile(
-                                      leading: CircleAvatar(child: Text(coin['symbol']![0], style: const TextStyle(fontSize: 12))),
+                                      leading: _CoinLogo(
+                                        imageUrl: coin['image'],
+                                        symbol: coin['symbol']!,
+                                      ),
                                       title: Text(coin['name']!, style: const TextStyle(fontWeight: FontWeight.w600)),
                                       subtitle: Text('${coin['symbol']}  •  ₺${coin['current_price']}'),
                                       onTap: () {
                                         _symbolCtrl.text = coin['symbol']!;
                                         _nameCtrl.text = coin['name']!;
+                                        // O anki fiyatı alış fiyatına yaz;
+                                        // kullanıcı isterse değiştirebilir.
+                                        final current =
+                                            coin['current_price'] ?? '';
+                                        if (current.isNotEmpty) {
+                                          _priceCtrl.text = current;
+                                        }
                                         Navigator.pop(ctx);
                                         setState(() {});
                                       },
@@ -148,22 +240,40 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
 
+    final quantity =
+        double.tryParse(_quantityCtrl.text.replaceAll(',', '.')) ?? 0;
+    final price = double.tryParse(_priceCtrl.text.replaceAll(',', '.')) ?? 0;
     final inv = Investment(
       id: widget.existing?.id ?? const Uuid().v4(),
       type: _type,
-      symbol: _symbolCtrl.text.trim().toUpperCase(),
-      name: _nameCtrl.text.trim(),
-      quantity: double.tryParse(_quantityCtrl.text.replaceAll(',', '.')) ?? 0,
-      buyPrice: double.tryParse(_priceCtrl.text.replaceAll(',', '.')) ?? 0,
+      symbol: _type.isMetal
+          ? _derivedSymbol
+          : _symbolCtrl.text.trim().toUpperCase(),
+      name: _type.isMetal ? _derivedName : _nameCtrl.text.trim(),
+      quantity: quantity,
+      buyPrice: price,
       currency: _currency,
       buyDate: _buyDate,
       notes: _notesCtrl.text.trim(),
+      unit: _unit,
+      goalId: _goalId,
     );
 
     if (widget.existing != null) {
       await _service.update(inv);
     } else {
       await _service.add(inv);
+      // İlk alım işlem geçmişine kaydedilir.
+      await _service.addTransaction(InvestmentTransaction(
+        id: const Uuid().v4(),
+        investmentId: inv.id,
+        name: inv.name,
+        symbol: inv.symbol,
+        type: InvestmentTxType.buy,
+        quantity: quantity,
+        price: price,
+        date: _buyDate,
+      ));
     }
 
     if (mounted) {
@@ -197,32 +307,87 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                 DropdownMenuItem(value: InvestmentType.etf, child: Text('ETF')),
               ],
               onChanged: (v) {
-                if (v != null) setState(() => _type = v);
+                if (v == null) return;
+                setState(() {
+                  _type = v;
+                  _unit = v.isMetal ? InvestmentUnit.gram : InvestmentUnit.adet;
+                });
+                _autoFetchPrice();
               },
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _symbolCtrl,
-              decoration: InputDecoration(
-                labelText: 'Sembol',
-                hintText: _type == InvestmentType.crypto ? 'BTC' : _type == InvestmentType.stock ? 'THYAO' : _type.isMetal ? 'GRAM' : 'örn. AFA',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                suffixIcon: _type == InvestmentType.crypto
-                    ? IconButton(icon: const Icon(Icons.search), onPressed: _showCoinPicker)
-                    : null,
+            if (_type == InvestmentType.gold) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Birim Türü',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _nameCtrl,
-              decoration: InputDecoration(
-                labelText: 'Ad',
-                hintText: _type == InvestmentType.crypto ? 'Bitcoin' : _type == InvestmentType.stock ? 'Türk Hava Yolları' : _type.isMetal ? 'Gram ${_metalName(_type)}' : 'örn. AFA',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: InvestmentUnit.values
+                    .where((u) => u.isWeightBased)
+                    .map((u) => ChoiceChip(
+                          label: Text(u.labelTr),
+                          selected: _unit == u,
+                          onSelected: (_) {
+                            setState(() => _unit = u);
+                            _autoFetchPrice();
+                          },
+                        ))
+                    .toList(),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
-            ),
+            ],
+            if (_type.isMetal) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$_derivedName · $_derivedSymbol',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(_fetchingPrice ? 'fiyat alınıyor...' : 'anlık fiyat',
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                  ],
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _symbolCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Sembol',
+                  hintText: _type == InvestmentType.crypto ? 'BTC' : 'THYAO',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  suffixIcon: _type == InvestmentType.crypto
+                      ? IconButton(icon: const Icon(Icons.search), onPressed: _showCoinPicker)
+                      : null,
+                ),
+                onFieldSubmitted: (_) => _fetchCurrentPrice(silent: true),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Ad',
+                  hintText: _type == InvestmentType.crypto ? 'Bitcoin' : 'Türk Hava Yolları',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
+              ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -230,7 +395,9 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                   child: TextFormField(
                     controller: _quantityCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Miktar',
+                      labelText: _type.isMetal
+                          ? 'Miktar (${_unit.labelTr})'
+                          : 'Miktar',
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -244,6 +411,20 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                     decoration: InputDecoration(
                       labelText: 'Alış Fiyatı',
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      suffixIcon: _fetchingPrice
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.refresh, size: 20),
+                              tooltip: 'Güncel fiyatı getir',
+                              onPressed: () => _fetchCurrentPrice(),
+                            ),
                     ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
@@ -264,6 +445,26 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                 if (v != null) setState(() => _currency = v);
               },
             ),
+            if (_goals.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _goalId ?? '',
+                decoration: InputDecoration(
+                  labelText: 'Bağlı Hedef (isteğe bağlı)',
+                  border:
+                      OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Hedef yok')),
+                  ..._goals.map(
+                    (g) => DropdownMenuItem(value: g.id, child: Text(g.name)),
+                  ),
+                ],
+                onChanged: (v) => setState(
+                  () => _goalId = (v == null || v.isEmpty) ? null : v,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             InkWell(
               onTap: () async {
@@ -304,6 +505,45 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Kripto logosu; görsel yüklenemezse sembolün ilk harfine düşer.
+class _CoinLogo extends StatelessWidget {
+  final String? imageUrl;
+  final String symbol;
+
+  const _CoinLogo({required this.imageUrl, required this.symbol});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = CircleAvatar(
+      radius: 18,
+      backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+      child: Text(
+        symbol.isEmpty ? '?' : symbol[0].toUpperCase(),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+
+    final url = imageUrl;
+    if (url == null || url.isEmpty) return fallback;
+
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: 36,
+        height: 36,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : fallback,
       ),
     );
   }

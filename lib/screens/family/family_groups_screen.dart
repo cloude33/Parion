@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/responsive_action_button.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/design/app_colors.dart';
@@ -135,12 +136,12 @@ class _FamilyGroupsScreenState extends State<FamilyGroupsScreen> {
                       itemCount: _groups.length,
                     ),
             ),
-      floatingActionButton: _groups.isEmpty
+      bottomNavigationBar: _groups.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : ResponsiveActionButton(
+              icon: Icons.group_add,
+              label: 'Yeni Grup',
               onPressed: _openCreateGroup,
-              icon: const Icon(Icons.group_add),
-              label: const Text('Yeni Grup'),
             ),
     );
   }

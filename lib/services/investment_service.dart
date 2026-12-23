@@ -36,6 +36,38 @@ class InvestmentService {
     await box.delete(id);
   }
 
+  // --- İşlem geçmişi (alım/satım) ---
+  static const String _txBoxName = 'investment_transactions';
+
+  Future<Box> _getTxBox() async {
+    if (Hive.isBoxOpen(_txBoxName)) return Hive.box(_txBoxName);
+    return Hive.openBox(_txBoxName);
+  }
+
+  Future<List<InvestmentTransaction>> getTransactions({
+    String? investmentId,
+  }) async {
+    final box = await _getTxBox();
+    final list = box.values
+        .cast<Map>()
+        .map((e) =>
+            InvestmentTransaction.fromJson(Map<String, dynamic>.from(e)))
+        .where((t) => investmentId == null || t.investmentId == investmentId)
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
+
+  Future<void> addTransaction(InvestmentTransaction tx) async {
+    final box = await _getTxBox();
+    await box.put(tx.id, tx.toJson());
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    final box = await _getTxBox();
+    await box.delete(id);
+  }
+
   Future<double> fetchPrice(Investment investment) async {
     switch (investment.type) {
       case InvestmentType.crypto:
@@ -45,12 +77,16 @@ class InvestmentService {
       case InvestmentType.etf:
         return await _fetchStockPrice(investment.symbol);
       case InvestmentType.gold:
-        return await _fetchGoldPrice();
       case InvestmentType.silver:
       case InvestmentType.platinum:
       case InvestmentType.palladium:
         final ticker = investment.type.metalTicker;
-        return ticker == null ? 0 : await _fetchMetalPriceTryPerGram(ticker);
+        if (ticker == null) return 0;
+        final gramPrice = await _fetchMetalPriceTryPerGram(ticker);
+        // Çeyrek/yarım/tam gibi birimlerde fiyat, birim ağırlığıyla ölçeklenir.
+        final factor =
+            investment.unit.isWeightBased ? investment.unit.priceWeight : 1.0;
+        return gramPrice * factor;
     }
   }
 
@@ -81,18 +117,41 @@ class InvestmentService {
 
   Future<double> _fetchCryptoPrice(String symbol) async {
     final id = _cryptoId(symbol);
-    if (id == null) return 0;
+    if (id != null) {
+      try {
+        final response = await http
+            .get(Uri.parse('https://api.coingecko.com/api/v3/simple/price?ids=$id&vs_currencies=try'))
+            .timeout(const Duration(seconds: 10));
+        if (response.statusCode == 200) {
+          final data = json.decode(response.body) as Map<String, dynamic>;
+          final price = (data[id]?['try'] as num?)?.toDouble();
+          if (price != null && price > 0) return price;
+        }
+      } catch (e) {
+        debugPrint('InvestmentService: Crypto price error: $e');
+      }
+    }
+    // Statik listede olmayan veya fiyatı gelmeyen sembol için
+    // CoinGecko market listesinden sembol eşleşmesiyle dene (örn. HYPE).
+    return _fetchCryptoPriceBySymbol(symbol);
+  }
+
+  Future<double> _fetchCryptoPriceBySymbol(String symbol) async {
+    if (symbol.trim().isEmpty) return 0;
     try {
       final response = await http
-          .get(Uri.parse('https://api.coingecko.com/api/v3/simple/price?ids=$id&vs_currencies=try'))
+          .get(Uri.parse(
+              'https://api.coingecko.com/api/v3/coins/markets?vs_currency=try&symbols=${Uri.encodeComponent(symbol.trim().toLowerCase())}'))
           .timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final price = (data[id]?['try'] as num?)?.toDouble();
-        return price ?? 0;
+        final list = json.decode(response.body) as List;
+        if (list.isNotEmpty) {
+          final price = ((list.first as Map<String, dynamic>)['current_price'] as num?)?.toDouble();
+          return price ?? 0;
+        }
       }
     } catch (e) {
-      debugPrint('InvestmentService: Crypto price error: $e');
+      debugPrint('InvestmentService: Crypto symbol price error ($symbol): $e');
     }
     return 0;
   }
@@ -143,28 +202,6 @@ class InvestmentService {
     return 0;
   }
 
-  Future<double> _fetchGoldPrice() async {
-    try {
-      final response = await http
-          .get(Uri.parse('https://api.collectapi.com/economy/goldPrice'))
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final result = data['result'] as List?;
-        if (result != null && result.isNotEmpty) {
-          for (final item in result) {
-            if (item['name']?.toString().contains('Gram Altın') == true) {
-              return double.tryParse(item['selling']?.toString() ?? '0') ?? 0;
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('InvestmentService: Gold price error: $e');
-    }
-    return 0;
-  }
-
   Future<void> updateAllPrices() async {
     final investments = await getAll();
     for (final inv in investments) {
@@ -198,6 +235,7 @@ class InvestmentService {
             'symbol': (coin['symbol']?.toString() ?? '').toUpperCase(),
             'name': coin['name']?.toString() ?? '',
             'id': coin['id']?.toString() ?? '',
+            'image': coin['image']?.toString() ?? '',
             'current_price': (coin['current_price'] as num?)?.toStringAsFixed(2) ?? '',
           };
         }).toList();

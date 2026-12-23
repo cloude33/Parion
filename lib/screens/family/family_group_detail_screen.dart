@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/app_colors.dart';
@@ -241,10 +242,10 @@ class _FamilyGroupDetailScreenState extends State<FamilyGroupDetailScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add,
+        label: 'Harcama Ekle',
         onPressed: _openAddExpense,
-        icon: const Icon(Icons.add),
-        label: const Text('Harcama'),
       ),
     );
   }

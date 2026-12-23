@@ -1,0 +1,1 @@
+Ana ekranda Güvenle Harcanabilir kartı kaydırmalı karta taşındı; KMH listesi sadeleştirildi; bütçe, borç, aile, garanti ve araç ekranlarında işlem düğmeleri dar ekranlara uyarlanabilir hale getirildi ve çeşitli arayüz düzeltmeleri yapıldı.

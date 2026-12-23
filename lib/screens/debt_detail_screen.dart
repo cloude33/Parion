@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/debt.dart';
@@ -346,10 +347,10 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
         ),
       ),
       floatingActionButton: _debt!.status != DebtStatus.paid
-          ? FloatingActionButton.extended(
+          ? ResponsiveActionButton(
+              icon: Icons.payment,
+              label: 'Ödeme Ekle',
               onPressed: _showAddPaymentDialog,
-              icon: const Icon(Icons.payment),
-              label: const Text('Ödeme Ekle'),
             )
           : null,
     );

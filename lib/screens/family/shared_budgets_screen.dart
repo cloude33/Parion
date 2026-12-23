@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/app_colors.dart';
@@ -301,10 +302,10 @@ class _SharedBudgetsScreenState extends State<SharedBudgetsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add,
+        label: 'Bütçe Ekle',
         onPressed: _addBudget,
-        icon: const Icon(Icons.add),
-        label: const Text('Bütçe'),
       ),
     );
   }

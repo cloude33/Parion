@@ -50,7 +50,7 @@ import '../widgets/common/app_bottom_nav_bar.dart';
 import '../widgets/inactivity_monitor_widget.dart';
 import '../widgets/simple_auth_debug_widget.dart';
 import 'exchange_rates_screen.dart';
-import 'add_investment_screen.dart';
+import 'investment_list_screen.dart';
 import 'ocr_scan_screen.dart';
 import '../widgets/common/premium_widgets.dart';
 import '../widgets/home/safe_to_spend_card.dart';
@@ -90,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentPage = 0;
   int _homeViewMode = 0; // 0: List, 1: Calendar
   DateTime _selectedMonth = DateTime.now();
+  bool _safeToSpendExpanded = false;
   double? _usdRate;
   double? _eurRate;
   double? _goldOnsUsd;
@@ -724,15 +725,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ],
                 const SizedBox(height: 12),
                 _buildSummaryCard(),
-                const SizedBox(height: 12),
-                SafeToSpendCard(
-                  user: _currentUser,
-                  refreshToken:
-                      transactions.length +
-                      _loans.length +
-                      wallets.length +
-                      _creditCardTransactions.length,
-                ),
               ],
             ),
             Padding(
@@ -1421,12 +1413,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final onsUsd = _goldOnsUsd;
     final gramTl = _gramAltinTl;
 
-    final priceColor = AppColors.priceBarAccent;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Her kur için ayrı renk (koyu temada daha açık tonlar).
+    final usdColor = isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+    final eurColor = isDark ? const Color(0xFF64B5F6) : const Color(0xFF1565C0);
+    final gramColor = isDark ? const Color(0xFFFFD54F) : const Color(0xFFB8860B);
+    final onsColor = isDark ? const Color(0xFFCE93D8) : const Color(0xFF7B1FA2);
     final marketClosed = TruncgilService.isFreeMarketClosed(DateTime.now());
     final marketText = TruncgilService.freeMarketStatusMessage(DateTime.now());
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1438,35 +1435,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
             child: GlassmorphicCard(
-              borderRadius: 20,
+              borderRadius: 16,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: _buildPriceItem(
-                        label: 'Gram',
-                        value: gramTl,
-                        prefix: '₺',
-                        color: priceColor,
-                      ),
-                    ),
-                    _buildPriceDivider(),
-                    Expanded(
-                      child: _buildPriceItem(
-                        label: 'Ons',
-                        value: onsUsd,
-                        prefix: r'$',
-                        color: priceColor,
-                      ),
-                    ),
-                    _buildPriceDivider(),
                     Expanded(
                       child: _buildPriceItem(
                         label: 'USD',
                         value: usdPrice,
                         prefix: '₺',
-                        color: priceColor,
+                        color: usdColor,
                       ),
                     ),
                     _buildPriceDivider(),
@@ -1475,7 +1454,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         label: 'EUR',
                         value: eurPrice,
                         prefix: '₺',
-                        color: priceColor,
+                        color: eurColor,
+                      ),
+                    ),
+                    _buildPriceDivider(),
+                    Expanded(
+                      child: _buildPriceItem(
+                        label: 'Gram',
+                        value: gramTl,
+                        prefix: '₺',
+                        color: gramColor,
+                      ),
+                    ),
+                    _buildPriceDivider(),
+                    Expanded(
+                      child: _buildPriceItem(
+                        label: 'Ons',
+                        value: onsUsd,
+                        prefix: r'$',
+                        color: onsColor,
                       ),
                     ),
                   ],
@@ -1484,12 +1481,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 6, left: 8, right: 8),
+            padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
             child: Row(
               children: [
                 Icon(
                   marketClosed ? Icons.access_time : Icons.sync,
-                  size: 11,
+                  size: 10,
                   color: marketClosed
                       ? Colors.orange.shade700
                       : Colors.green.shade700,
@@ -1499,7 +1496,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Text(
                     marketText,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 9,
                       color: marketClosed
                           ? Colors.orange.shade800
                           : Colors.green.shade800,
@@ -1519,7 +1516,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildPriceDivider() {
     return Container(
       width: 1,
-      height: 28,
+      height: 22,
       color: Theme.of(context).dividerColor.withAlpha(50),
       margin: const EdgeInsets.symmetric(vertical: 2),
     );
@@ -1543,20 +1540,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               color: Color(0xFF8E8E93),
               fontWeight: FontWeight.w500,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               display,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.bold,
                 color: color,
                 letterSpacing: 0.1,
@@ -1673,10 +1670,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final totalDebts = creditCardDebts + kmhDebts + loanDebts;
     final monthName = DateFormat.MMMM().format(now);
 
+    // Kart açıldığında sabit yükseklikli carousel yerine kartın doğal
+    // yüksekliğinde tamamı gösterilir; böylece alt bölüm kırpılmaz.
+    if (_safeToSpendExpanded) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: _buildSafeToSpendCard(),
+      );
+    }
+
     return Column(
       children: [
         SizedBox(
-          height: 200,
+          height: 190,
           child: PageView(
             padEnds: false,
             controller: _pageController,
@@ -1688,6 +1694,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 monthlyIncome: monthlyIncome,
                 monthlyExpense: monthlyExpense,
               ),
+              _buildSafeToSpendSlide(),
               _buildTotalDebtsCard(
                 totalDebts: totalDebts,
                 creditCardDebts: creditCardDebts,
@@ -1701,7 +1708,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(
-            2,
+            3,
             (index) => Container(
               margin: const EdgeInsets.symmetric(horizontal: 3),
               width: _currentPage == index ? 20 : 6,
@@ -1716,6 +1723,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+
+  /// Net kar kartından sonraki kaydırmalı sayfa: Güvenle Harcanabilir.
+  Widget _buildSafeToSpendSlide() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: _buildSafeToSpendCard(),
+      ),
+    );
+  }
+
+  /// Açılma durumu ana ekran tarafından yönetilen Güvenle Harcanabilir kartı.
+  Widget _buildSafeToSpendCard() {
+    return SafeToSpendCard(
+      user: _currentUser,
+      refreshToken: transactions.length +
+          _loans.length +
+          wallets.length +
+          _creditCardTransactions.length,
+      expanded: _safeToSpendExpanded,
+      onExpandedChanged: (value) =>
+          setState(() => _safeToSpendExpanded = value),
     );
   }
 
@@ -2235,26 +2267,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final canGoForward = _selectedMonth.isBefore(currentMonth);
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE0E0E0)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            icon: Icon(Icons.chevron_left, color: canGoBack ? null : Colors.transparent),
+            icon: Icon(Icons.chevron_left, size: 18, color: canGoBack ? null : Colors.transparent),
             onPressed: canGoBack ? () => setState(() {
               _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1);
             }) : null,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
-            splashRadius: 20,
+            visualDensity: VisualDensity.compact,
+            splashRadius: 16,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           GestureDetector(
             onTap: () async {
               final picked = await showDatePicker(
@@ -2272,20 +2305,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               DateFormat('MMMM yyyy', 'tr_TR').format(_selectedMonth),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 13,
                 color: Theme.of(context).textTheme.bodyLarge?.color,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           IconButton(
-            icon: Icon(Icons.chevron_right, color: canGoForward ? null : Colors.transparent),
+            icon: Icon(Icons.chevron_right, size: 18, color: canGoForward ? null : Colors.transparent),
             onPressed: canGoForward ? () => setState(() {
               _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
             }) : null,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
-            splashRadius: 20,
+            visualDensity: VisualDensity.compact,
+            splashRadius: 16,
           ),
         ],
       ),
@@ -2515,18 +2549,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
           _buildFabMenuItem(
-            label: 'Yatırım Ekle',
+            label: 'Yatırımlarım',
             icon: Icons.show_chart,
             color: const Color(0xFF9C27B0),
             onTap: () async {
               setState(() => _showFabMenu = false);
-              final result = await Navigator.push(
+              await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const AddInvestmentScreen(),
+                  builder: (context) => const InvestmentListScreen(),
                 ),
               );
-              if (result == true) _loadData();
+              if (mounted) _loadData();
             },
             index: 0,
           ),

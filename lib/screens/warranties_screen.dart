@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 import '../models/warranty_item.dart';
 import '../services/warranty_service.dart';
+import '../widgets/common/premium_icon.dart';
 import 'add_warranty_screen.dart';
 
 class WarrantiesScreen extends StatefulWidget {
@@ -93,10 +95,10 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Garantilerim')),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add,
+        label: 'Garanti Ekle',
         onPressed: _add,
-        icon: const Icon(Icons.add),
-        label: const Text('Garanti Ekle'),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -120,14 +122,9 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 12),
                         child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: item.isExpired
-                                ? Colors.red.withValues(alpha: 0.15)
-                                : null,
-                            child: Icon(
-                              Icons.verified_user_outlined,
-                              color: item.isExpired ? Colors.red : null,
-                            ),
+                          leading: PremiumIcon(
+                            icon: Icons.verified_rounded,
+                            color: item.isExpired ? Colors.red : Colors.green,
                           ),
                           title: Text(item.productName),
                           subtitle: Text([

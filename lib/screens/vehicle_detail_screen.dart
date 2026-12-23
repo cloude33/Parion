@@ -4,6 +4,7 @@ import '../models/vehicle.dart';
 import '../services/vehicle_service.dart';
 import 'add_vehicle_log_screen.dart';
 import 'add_vehicle_screen.dart';
+import '../widgets/common/responsive_action_button.dart';
 
 class VehicleDetailScreen extends StatefulWidget {
   final Vehicle vehicle;
@@ -121,15 +122,16 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add,
+        label: 'Kayıt Ekle',
         onPressed: _addLog,
-        icon: const Icon(Icons.add),
-        label: const Text('Kayıt Ekle'),
+        background: const Color(0xFF00897B),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               children: [
                 if (_vehicle.brand != null || _vehicle.model != null || _vehicle.year != null)
                   Padding(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 import '../models/cash_flow_data.dart';
 import '../services/budget_service.dart';
@@ -121,12 +122,11 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                 ],
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add,
+        label: 'Bütçe Ekle',
         onPressed: _navigateToAddBudget,
-        backgroundColor: const Color(0xFF00BFA5),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Bütçe Ekle'),
+        background: const Color(0xFF00BFA5),
       ),
     );
   }

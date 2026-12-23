@@ -238,10 +238,12 @@ class _FamilyDebtsScreenState extends State<FamilyDebtsScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      // bottomNavigationBar TabBar olduğu için burada ikonlu FAB kullanılır;
+      // extended FAB dar ekranlarda taşıyordu.
+      floatingActionButton: FloatingActionButton(
         onPressed: _addDebt,
-        icon: const Icon(Icons.add),
-        label: const Text('Borç Ekle'),
+        tooltip: 'Borç Ekle',
+        child: const Icon(Icons.add),
       ),
     );
   }

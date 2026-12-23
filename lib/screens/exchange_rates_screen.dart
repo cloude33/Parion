@@ -362,7 +362,7 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
             ),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 120,
+                height: 100,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -529,7 +529,7 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
             ),
             const SizedBox(height: 12),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
                   child: _buildCurrencyDropdown(
@@ -601,7 +601,8 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
 
   Widget _buildSwapButton(ThemeData theme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      // Row alt hizalı: etiket yüksekliği kadar butonu da yukarıdan dengele.
+      padding: const EdgeInsets.only(left: 6, right: 6, bottom: 4),
       child: Tooltip(
         message: 'Para birimlerini değiştir',
         child: Material(
@@ -636,31 +637,52 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
     required String label,
     required ValueChanged<String?> onChanged,
   }) {
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      decoration: InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.7),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Etiket alanın üzerinde ayrı küçük başlık olarak durur; alanın
+        // içine binen yüzen etiket yazıyı bozuyordu.
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 4),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSecondaryContainer.withValues(alpha: 0.7),
+            ),
+          ),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      ),
-      items: _currencyList
-          .map((c) => DropdownMenuItem(
-                value: c,
-                child: Row(
-                  children: [
-                    Text(_flags[c] ?? '', style: const TextStyle(fontSize: 18)),
-                    const SizedBox(width: 8),
-                    Text(c, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ))
-          .toList(),
-      onChanged: onChanged,
+        DropdownButtonFormField<String>(
+          initialValue: value,
+          isExpanded: true,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: theme.colorScheme.surface.withValues(alpha: 0.7),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items: _currencyList
+              .map((c) => DropdownMenuItem(
+                    value: c,
+                    child: Row(
+                      children: [
+                        Text(_flags[c] ?? '', style: const TextStyle(fontSize: 18)),
+                        const SizedBox(width: 8),
+                        Text(c,
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 
@@ -669,10 +691,10 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
     final flag = _flags[rate.code] ?? '';
 
     return Container(
-      width: 140,
-      padding: const EdgeInsets.all(12),
+      width: 116,
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -697,7 +719,7 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(6),
@@ -707,11 +729,11 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
                   style: TextStyle(
                     color: theme.colorScheme.onPrimary,
                     fontWeight: FontWeight.w700,
-                    fontSize: 10,
+                    fontSize: 9,
                   ),
                 ),
               ),
-              Text(flag, style: const TextStyle(fontSize: 20)),
+              Text(flag, style: const TextStyle(fontSize: 17)),
             ],
           ),
           Column(
@@ -722,7 +744,7 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
                 style: TextStyle(
                   color: theme.colorScheme.onPrimary,
                   fontWeight: FontWeight.w800,
-                  fontSize: 18,
+                  fontSize: 15,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -731,7 +753,7 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
                 rate.name,
                 style: TextStyle(
                   color: theme.colorScheme.onPrimary.withValues(alpha: 0.85),
-                  fontSize: 10,
+                  fontSize: 9,
                   fontWeight: FontWeight.w500,
                 ),
                 maxLines: 1,
@@ -767,15 +789,13 @@ class _ExchangeRatesScreenState extends State<ExchangeRatesScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Container(
+            // Bayrak zemini yok: kart arka planıyla aynı görünür.
+            SizedBox(
               width: 44,
               height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
+              child: Center(
+                child: Text(flag, style: const TextStyle(fontSize: 22)),
               ),
-              child: Text(flag, style: const TextStyle(fontSize: 22)),
             ),
             const SizedBox(width: 12),
             Expanded(

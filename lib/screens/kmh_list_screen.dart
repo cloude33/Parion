@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_spacing.dart';
@@ -197,40 +198,11 @@ class _KmhListScreenState extends State<KmhListScreen> {
                 ],
               ),
             ),
-      floatingActionButton: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.35),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.15),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: FloatingActionButton.extended(
-          onPressed: _navigateToAddAccount,
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          icon: const Icon(Icons.add_rounded, size: 22),
-          label: const Text(
-            'KMH Ekle',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-            ),
-          ),
-        ),
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.add_rounded,
+        label: 'KMH Ekle',
+        onPressed: _navigateToAddAccount,
+        background: AppColors.primary,
       ),
     );
   }

@@ -1,0 +1,1 @@
+Ayarlar menüsü ve yatırım/garanti listeleri premium renkli ikonlarla yenilendi. Yatırımlarda altın birim türleri (gram, çeyrek, yarım, tam, 22 ayar bilezik), portföy dağılım grafiği, işlem geçmişi ve hedefe bağlama eklendi. Döviz ekranında bayrak zeminleri kaldırıldı, çevirici etiketleri düzeltildi ve kartlar küçültüldü.

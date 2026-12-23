@@ -6,7 +6,15 @@ platform :android do
     # Yayın kuralı: pubspec.yaml sürümüne ait changelog mutlaka bulunmalı.
     # Sürüm uygulamada pubspec.yaml'den okunduğu için Hakkında/Ayarlar
     # ekranlarında elle güncelleme gerekmez.
-    pubspec = File.read("../pubspec.yaml")
+    # Yollar, komutun hangi dizinden çalıştırıldığına bağlı kalmadan
+    # yukarı doğru aranarak bulunur.
+    search_dirs = [Dir.pwd, File.expand_path("..", Dir.pwd), File.expand_path("../..", Dir.pwd)]
+
+    pubspec_path = search_dirs.map { |d| File.join(d, "pubspec.yaml") }.find { |p| File.exist?(p) }
+    UI.user_error!("pubspec.yaml bulunamadı (aranan: #{search_dirs.join(', ')})") if pubspec_path.nil?
+    project_root = File.dirname(pubspec_path)
+
+    pubspec = File.read(pubspec_path)
     version_line = pubspec.lines.find { |line| line.start_with?("version:") }
     UI.user_error!("pubspec.yaml içinde version satırı bulunamadı") if version_line.nil?
 
@@ -14,7 +22,13 @@ platform :android do
     build_number = version.split("+")[1]
     UI.user_error!("Build number eksik: #{version}") if build_number.nil? || build_number.empty?
 
-    changelog = "metadata/android/tr-TR/changelogs/#{build_number}.txt"
+    metadata_dir = search_dirs
+                   .map { |d| [File.join(d, "metadata", "android"), File.join(d, "fastlane", "metadata", "android")] }
+                   .flatten
+                   .find { |p| File.directory?(p) }
+    UI.user_error!("metadata/android bulunamadı") if metadata_dir.nil?
+
+    changelog = File.join(metadata_dir, "tr-TR", "changelogs", "#{build_number}.txt")
     UI.user_error!("Eksik changelog: #{changelog}") unless File.exist?(changelog)
 
     UI.message("Yayınlanacak sürüm: #{version} (changelog: #{changelog})")
@@ -24,8 +38,9 @@ platform :android do
 
     upload_to_play_store(
       track: "production",
-      aab: "../build/app/outputs/bundle/release/app-release.aab",
+      aab: File.join(project_root, "build/app/outputs/bundle/release/app-release.aab"),
       json_key: ENV["PLAY_STORE_JSON"],
+      metadata_path: metadata_dir,
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true

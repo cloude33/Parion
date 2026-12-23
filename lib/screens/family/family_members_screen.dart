@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/responsive_action_button.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/app_colors.dart';
@@ -212,10 +213,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
               separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
               itemCount: _group!.members.length,
             ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ResponsiveActionButton(
+        icon: Icons.person_add,
+        label: 'Üye Ekle',
         onPressed: _addMember,
-        icon: const Icon(Icons.person_add),
-        label: const Text('Üye Ekle'),
       ),
     );
   }

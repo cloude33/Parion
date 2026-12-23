@@ -27,11 +27,13 @@ import 'manage_wallets_screen.dart';
 import 'manage_loans_screen.dart';
 import 'vehicles_screen.dart';
 import 'warranties_screen.dart';
+import 'investment_list_screen.dart';
 import 'notification_settings_screen.dart';
 import 'cloud_backup_screen.dart';
 import 'backup_and_export_screen.dart';
 import 'family/family_groups_screen.dart';
 
+import '../widgets/common/premium_icon.dart';
 import '../widgets/theme_toggle_button.dart';
 import '../widgets/debug_background_lock_widget.dart';
 
@@ -264,7 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         _buildSection(AppLocalizations.of(context)!.generalSection, [
           _buildSettingItem(
-            icon: Icons.pin,
+            icon: Icons.lock_outline_rounded,
             title: 'PIN Kilidi',
             subtitle: _pinEnabled
                 ? 'Uygulama PIN ile korunuyor'
@@ -278,7 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => _togglePin(!_pinEnabled),
           ),
           _buildSettingItem(
-            icon: Icons.account_balance_wallet,
+            icon: Icons.account_balance_wallet_rounded,
             title: AppLocalizations.of(context)!.myWallets,
             subtitle: AppLocalizations.of(context)!.manageWalletsDesc,
             iconColor: Colors.blue,
@@ -298,7 +300,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           _buildSettingItem(
-            icon: Icons.category_outlined,
+            icon: Icons.category_rounded,
             title: AppLocalizations.of(context)!.categories,
             subtitle: AppLocalizations.of(context)!.manageCategoriesDesc,
             iconColor: Colors.purple,
@@ -317,7 +319,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.subscriptions,
+            icon: Icons.subscriptions_rounded,
             title: 'Aboneliklerim',
             subtitle: 'Düzenli ödemeleriniz ve abonelikleriniz',
             iconColor: Colors.deepPurple,
@@ -337,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.account_balance,
+            icon: Icons.handshake_rounded,
             title: AppLocalizations.of(context)!.debts,
             subtitle: AppLocalizations.of(context)!.trackDebtsDesc,
             iconColor: Colors.red,
@@ -354,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.groups_2_outlined,
+            icon: Icons.diversity_3_rounded,
             title: 'Aile Paketi',
             subtitle: 'Çok kullanıcı, ortak bütçe ve borç takibi',
             iconColor: Colors.teal,
@@ -373,7 +375,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.account_balance_wallet_outlined,
+            icon: Icons.request_quote_rounded,
             title: AppLocalizations.of(context)!.loans,
             subtitle: AppLocalizations.of(context)!.manageLoansDesc,
             iconColor: Colors.indigo,
@@ -393,7 +395,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.directions_car_outlined,
+            icon: Icons.candlestick_chart_rounded,
+            title: 'Yatırımlarım',
+            subtitle: 'Hisse, kripto, altın ve metal portföy takibi',
+            iconColor: Colors.purple,
+            trailing: const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: Color(0xFF8E8E93),
+            ),
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const InvestmentListScreen(),
+                ),
+              );
+            },
+          ),
+          _buildSettingItem(
+            icon: Icons.directions_car_filled_rounded,
             title: 'Araçlarım',
             subtitle: 'Yakıt, bakım ve kilometre takibi',
             iconColor: Colors.blueGrey,
@@ -410,7 +431,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _buildSettingItem(
-            icon: Icons.verified_user_outlined,
+            icon: Icons.workspace_premium_rounded,
             title: 'Garantilerim',
             subtitle: 'Garanti bitiş takibi ve hatırlatma',
             iconColor: Colors.green,
@@ -679,14 +700,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: effectiveIconColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: effectiveIconColor, size: 24),
-      ),
+      leading: PremiumIcon(icon: icon, color: effectiveIconColor),
       title: Text(
         title,
         style: TextStyle(

@@ -10,10 +10,22 @@ import '../../utils/currency_helper.dart';
 /// It listens to [refreshToken] so the home screen can rebuild the numbers
 /// after transactions, wallets or loans change without owning the calculation.
 class SafeToSpendCard extends StatefulWidget {
-  const SafeToSpendCard({super.key, this.user, this.refreshToken = 0});
+  const SafeToSpendCard({
+    super.key,
+    this.user,
+    this.refreshToken = 0,
+    this.expanded,
+    this.onExpandedChanged,
+  });
 
   final User? user;
   final int refreshToken;
+
+  /// Dışarıdan kontrol edilen açılma durumu; null ise kart kendisi yönetir.
+  final bool? expanded;
+
+  /// Verildiğinde açılma/kapanma buradan bildirilir (kontrollü mod).
+  final ValueChanged<bool>? onExpandedChanged;
 
   @override
   State<SafeToSpendCard> createState() => _SafeToSpendCardState();
@@ -24,7 +36,18 @@ class _SafeToSpendCardState extends State<SafeToSpendCard> {
 
   SafeToSpendBreakdown? _breakdown;
   bool _loading = true;
-  bool _expanded = false;
+  bool _internalExpanded = false;
+
+  bool get _expanded => widget.expanded ?? _internalExpanded;
+
+  void _toggleExpanded() {
+    final next = !_expanded;
+    if (widget.onExpandedChanged != null) {
+      widget.onExpandedChanged!(next);
+    } else {
+      setState(() => _internalExpanded = next);
+    }
+  }
 
   @override
   void initState() {
@@ -78,7 +101,7 @@ class _SafeToSpendCardState extends State<SafeToSpendCard> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => setState(() => _expanded = !_expanded),
+          onTap: _toggleExpanded,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: _buildBody(),
